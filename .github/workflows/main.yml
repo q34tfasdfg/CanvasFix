@@ -6,9 +6,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Build Unsigned IPA
+      - name: Include Hotd0g Sources & Build
         run: |
+          # Если hotd0g лежит в отдельной папке, копируем её содержимое в папку с исходниками
+          if [ -d "hotd0g" ]; then
+            cp -rn hotd0g/* CanvasFix/ 2>/dev/null || true
+          fi
+          
           PROJECT=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
           SCHEME=$(basename "$PROJECT" .xcodeproj)
           xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
