@@ -1,0 +1,22 @@
+name: Build IPA
+on: [workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Unsigned IPA
+        run: |
+          PROJECT=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+          mkdir -p Payload
+          cp -r ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release-iphoneos/*.app Payload/
+          zip -r CanvasFix.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CanvasFix-ipa
+          path: CanvasFix.ipa
