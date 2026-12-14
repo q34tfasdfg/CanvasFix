@@ -1,29 +1,60 @@
-name: Build IPA
-on: [workflow_dispatch]
+
+name: Build CanvasFix
+
+on:
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Include Hotd0g Sources & Build
+      - name: Check project files
         run: |
-          # Если hotd0g лежит в отдельной папке, копируем её содержимое в папку с исходниками
-          if [ -d "hotd0g" ]; then
-            cp -rn hotd0g/* CanvasFix/ 2>/dev/null || true
-          fi
-          
-          PROJECT=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          SCHEME=$(basename "$PROJECT" .xcodeproj)
-          xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
-          mkdir -p Payload
-          cp -r ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release-iphoneos/*.app Payload/
-          zip -r CanvasFix.ipa Payload
+          set -euxo pipefail
+          echo "=== Xcode projects ==="
+          find . -name "*.xcodeproj" -maxdepth 4
+          echo "=== Workspaces ==="
+          find . -name "*.xcworkspace" -maxdepth 4
+          echo "=== Source files ==="
+          find . -name "*.swift" -o -name "*.m" -o -name "*.h"
 
-      - uses: actions/upload-artifact@v4
+      - name: Select project
+        run: |
+          PROJECT=$(find . -maxdepth 4 -name "*.xcodeproj" | head -n 1)
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Xcode project not found"
+            exit 1
+          fi
+          echo "PROJECT=$PROJECT" >> $GITHUB_ENV
+          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> $GITHUB_ENV
+
+      - name: List schemes
+        run: |
+          xcodebuild -list -project "$PROJECT"
+
+      - name: Build
+        run: |
+          set -o pipefail
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: CanvasFix-ipa
-          path: CanvasFix.ipa
+          name: CanvasFix-build-logs
+          path: build.log
+          if-no-files-found: warn
